@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Инженерный playbook по Jenkins CI: Gradle, JUnit, git revert, JaCoCo, сборка .exe через Launch4j и публикация Javadoc Maven. Команды для macOS и Alt Linux.">
+  <meta name="theme-color" content="#0f172a">
+  <title>Jenkins CI Playbook — Часть 1 и Часть 2</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#content">К содержанию</a>
+  <div class="progress-bar" aria-hidden="true"><span id="progressBar"></span></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="menu-btn icon-btn" id="menuBtn" type="button" aria-label="Открыть содержание" aria-expanded="false" aria-controls="sidebar">☰</button>
+      <a class="brand" href="#top" aria-label="Jenkins CI Playbook — наверх">
+        <span class="brand-mark" aria-hidden="true">&gt;_</span>
+        <span class="brand-text">Jenkins CI <span>Playbook</span></span>
+      </a>
+      <nav class="top-actions" aria-label="Действия">
+        <a class="icon-btn top-link" href="Jenkins_CI_Playbook.md" download title="Скачать исходный Markdown">
+          <span aria-hidden="true">⬇</span><span class="btn-label">.md</span>
+        </a>
+        <button class="icon-btn top-link" type="button" onclick="window.print()" title="Печать или сохранение в PDF">
+          <span aria-hidden="true">🖨</span><span class="btn-label">PDF</span>
+        </button>
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="Переключить тему" title="Переключить тему">
+          <span id="themeIcon" aria-hidden="true">🌙</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar" aria-label="Содержание">
+      <div class="sidebar-head">Содержание</div>
+      <nav class="toc" aria-label="Навигация по плейбуку"><ol class="toc-list"><li class="toc-item toc-l1"><a href="#step-0"><span class="toc-ico" aria-hidden="true">⚙️</span><span>Шаг 0. Подготовка Jenkins</span></a></li><li class="toc-item toc-l1"><a href="#module-1"><span class="toc-ico" aria-hidden="true">🧪</span><span>МОДУЛЬ 1: Gradle, JUnit, Git Revert и JaCoCo</span></a><ol class="toc-sub"><li><a href="#step-1-1"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 1. Репозиторий и .gitignore</span></a></li><li><a href="#step-1-2"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 2. Первичная сборка: Freestyle project + Gradle Wrapper</span></a></li><li><a href="#step-1-3"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 3. Публикация тестов JUnit</span></a></li><li><a href="#step-1-4"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 4. Внесение логической ошибки, падение сборки и git revert</span></a></li><li><a href="#step-1-5"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 5. Покрытие кода JaCoCo</span></a></li><li><a href="#checklist-1"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Чек-лист артефактов Модуля 1</span></a></li></ol></li><li class="toc-item toc-l1"><a href="#module-2"><span class="toc-ico" aria-hidden="true">📦</span><span>МОДУЛЬ 2: Сборка .exe (Launch4j) и публикация Javadoc (Maven)</span></a><ol class="toc-sub"><li><a href="#step-2-1"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 1. Форк репозитория и разблокировка Gradle Wrapper</span></a></li><li><a href="#step-2-2"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 2. Обновление build.gradle под Gradle 8 и подключение Launch4j</span></a></li><li><a href="#step-2-3"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 3. Jenkins job для сборки .exe и архивирования артефакта</span></a></li><li><a href="#step-2-4"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Шаг 4. Публикация документации Maven на главную страницу проекта</span></a></li><li><a href="#checklist-2"><span class="toc-sub-mark" aria-hidden="true">▸</span><span>Чек-лист артефактов Модуля 2</span></a></li></ol></li><li class="toc-item toc-l1"><a href="#cheatsheet"><span class="toc-ico" aria-hidden="true">🎯</span><span>Мини-шпаргалка для защиты</span></a></li></ol></nav>
+      <div class="sidebar-foot">
+        <span class="dot"></span> Jenkins UI — English<br>
+        <span class="dot"></span> macOS / Alt Linux
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <main class="content" id="content">
+      
+<section class="hero" id="top">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="hero-kicker">Инженерный playbook · Jenkins CI</div>
+  <h1>Jenkins CI: от Git до <span class="exe-badge">.exe</span> и Javadoc</h1>
+  <p class="hero-lead">Пошаговый плейбук по Части 1 и Части 2: Gradle, JUnit, <code>git revert</code>, JaCoCo, Launch4j и Maven Javadoc. Интерфейс Jenkins — на английском, команды — для macOS и Alt Linux.</p>
+  <div class="hero-actions">
+    <a class="btn btn-primary" href="#module-1">Начать с Модуля 1</a>
+    <a class="btn btn-ghost" href="#cheatsheet">Шпаргалка для защиты</a>
+    <button class="btn btn-ghost" type="button" onclick="window.print()">Печать / PDF</button>
+  </div>
+  <div class="hero-stats" aria-label="Кратко о материале">
+    <div class="stat"><strong>2</strong><span>модуля</span></div>
+    <div class="stat"><strong>10</strong><span>шагов</span></div>
+    <div class="stat"><strong>2</strong><span>ОС в терминале</span></div>
+    <div class="stat"><strong>7</strong><span>вопросов к защите</span></div>
+  </div>
+</section>
+
+      <div class="intro"><aside class="callout callout-legend" role="note"><div class="callout-icon" aria-hidden="true">🧭</div><div class="callout-body"><p><strong>Обозначения:</strong> <code>&lt;login&gt;</code> — твой логин; <code>&lt;repo1&gt;</code> — исходный репозиторий Части 1; <code>&lt;fork-exe-repo&gt;</code> — форк для <code>.exe</code>; <code>&lt;fork-maven-repo&gt;</code> — форк для Javadoc; <code>&lt;JENKINS_URL&gt;</code> — адрес Jenkins; <code>&lt;main-class&gt;</code> — полное имя класса с <code>public static void main</code>, например <code>org.example.Main</code>.</p><p><strong>Две вкладки терминала:</strong> все команды приведены для <strong>🍏 macOS</strong> и <strong>🐧 Alt Linux</strong>. Интерфейс Jenkins одинаковый для обеих ОС и везде указан на английском.</p></div></aside><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-1-0" role="tab" aria-selected="true" aria-controls="panel-1-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-1-1" role="tab" aria-selected="false" aria-controls="panel-1-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-1-0" role="tabpanel" aria-labelledby="tab-1-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash"># JDK 17 (если ещё не установлен)
+brew install --cask temurin@17
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+java -version
+javac -version
+git --version</code></pre></div></div><div class="tab-panel" id="panel-1-1" role="tabpanel" aria-labelledby="tab-1-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">sudo apt-get update
+sudo apt-get install -y java-17-openjdk-devel git
+# если пакет не найден: apt-cache search openjdk | grep -i 17
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+java -version
+javac -version
+git --version</code></pre></div></div></div></div><hr></div>
+      <section class="module module-prep" id="module-prep"><section class="step-card" id="step-0"><h2 class="step-title">Шаг 0. Подготовка Jenkins</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Отдельные команды не нужны — проверь версию Java и наличие Git.</p><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Manage Jenkins → Plugins → Available plugins
+(в старых версиях: Manage Jenkins → Manage Plugins → Available)
+
+┌──────────────────────────────────────────────────────────┐
+│ Search: [ gradle / jacoco / maven / javadoc ]            │
+│                                                          │
+│ [x] Gradle Plugin                                        │
+│ [x] JaCoCo Plugin                                        │
+│ [x] Maven Integration Plugin                             │
+│ [x] Javadoc Plugin                                       │
+│ [x] JUnit Plugin (обычно уже установлен — проверь)       │
+│                                                          │
+│ [ Install without restart ]                              │
+└──────────────────────────────────────────────────────────┘
+
+Manage Jenkins → Tools
+(в старых версиях: Manage Jenkins → Global Tool Configuration)
+
+JDK:
+  [ Add JDK ]
+  Name:      [ jdk17 ]
+  JAVA_HOME: [ /путь/к/jdk-17 ]   ← узнать: echo $JAVA_HOME
+
+Maven:
+  [ Add Maven ]
+  Name:    [ maven3 ]
+  Version: [ 3.9.x ]</code></pre></div><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li><code>java -version</code> показывает <strong>17.x</strong>.</li><li>Плагины установлены, в списке <code>Installed plugins</code> они активны.</li><li>В настройках Jenkins появились <code>JDK</code> и <code>Maven</code>.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: Java и Gradle 8.4</p><p>Gradle 8.4 стабильно работает с <strong>JDK 17</strong>. Свежие JDK 23/24 часто дают: <code>Unsupported class file major version ...</code> или <code>Could not determine java version</code>. Это должно быть исправлено <strong>и локально, и на агенте Jenkins</strong>: <code>JAVA_HOME</code> должен указывать на JDK 17. Не обновляй wrapper «наугад» — сначала попробуй JDK 17.</p></div></aside><hr></section></section><section class="module" id="module-1"><h1 class="module-title">МОДУЛЬ 1: Gradle, JUnit, Git Revert и JaCoCo</h1><section class="step-card" id="step-1-1"><h2 class="step-title">Шаг 1. Репозиторий и <code>.gitignore</code></h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-2-0" role="tab" aria-selected="true" aria-controls="panel-2-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-2-1" role="tab" aria-selected="false" aria-controls="panel-2-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-2-0" role="tabpanel" aria-labelledby="tab-2-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone &lt;REPO1_URL&gt; &lt;login&gt;-lab1
+cd &lt;login&gt;-lab1
+git branch -a
+chmod +x gradlew
+stat -f &quot;%Sp %N&quot; gradlew</code></pre></div></div><div class="tab-panel" id="panel-2-1" role="tabpanel" aria-labelledby="tab-2-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone &lt;REPO1_URL&gt; &lt;login&gt;-lab1
+cd &lt;login&gt;-lab1
+git branch -a
+chmod +x gradlew
+stat -c &quot;%A %n&quot; gradlew</code></pre></div></div></div></div><p>Создай/исправь <code>.gitignore</code>:</p><div class="code-block" data-lang="gitignore"><div class="code-head"><span class="code-lang">.gitignore</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-gitignore"># macOS
+.DS_Store
+
+# Резервные копии файлов: суффикс ~ и префикс ~
+*~
+~*
+
+# Кэш Gradle и результаты сборки
+.gradle/
+build/
+
+# НЕ добавлять сюда:
+# gradle/        ← это каталог Gradle Wrapper, его нельзя игнорировать!
+# gradlew
+# gradlew.bat
+# *.jar          ← иначе можно случайно исключить gradle-wrapper.jar</code></pre></div><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Структура репозитория:
+
+&lt;repo1&gt;/
+├── gradlew                         ← ДОЛЖЕН быть в Git
+├── gradlew.bat                     ← ДОЛЖЕН быть в Git
+├── gradle/
+│   └── wrapper/
+│       ├── gradle-wrapper.jar      ← ДОЛЖЕН быть в Git (бинарник!)
+│       └── gradle-wrapper.properties
+├── .gitignore
+├── .gradle/                        ← игнорируется
+└── build/                          ← игнорируется</code></pre></div><p>Зафиксируй изменения и проверь, что Wrapper не заблокирован:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git add .gitignore
+git commit -m &quot;Lab1: configure .gitignore&quot;
+git push origin HEAD
+
+git ls-files gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+git check-ignore -v .gradle build .DS_Store &quot;file~&quot; &quot;~file&quot; || true</code></pre></div><p>Если wrapper-файлы отсутствуют в Git:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">chmod +x gradlew
+git update-index --chmod=+x gradlew
+git add -f gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+git commit -m &quot;Lab1: track Gradle wrapper&quot;
+git push origin HEAD</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><p>На этом шаге Jenkins не требуется — проверка идёт в Git и терминале. Jenkins прочитает репозиторий в шаге 2.</p><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li><code>git status</code> — рабочее дерево чистое.</li><li><code>git ls-files ...</code> выводит <strong>4 файла Wrapper</strong>.</li><li><code>git check-ignore</code> показывает совпадения для <code>.gradle</code>, <code>build</code>, <code>.DS_Store</code>, <code>file~</code>, <code>~file</code>, но <strong>не для wrapper-файлов</strong>.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>.gradle/</code> ≠ <code>gradle/</code></p><p><code>.gradle/</code> с точкой — это локальный кэш, его можно игнорировать. <code>gradle/</code> без точки содержит Wrapper и должен быть в репозитории. Также нельзя игнорировать <code>*.jar</code> без исключения <code>!gradle/wrapper/gradle-wrapper.jar</code>, иначе Jenkins не сможет запустить сборку.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>итоговый <code>.gitignore</code> и вывод <code>git ls-files</code>, подтверждающий, что <code>gradlew</code>, <code>gradlew.bat</code> и <code>gradle/wrapper/*</code> отслеживаются Git.</p></div></aside><hr></section><section class="step-card" id="step-1-2"><h2 class="step-title">Шаг 2. Первичная сборка: Freestyle project + Gradle Wrapper</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-3-0" role="tab" aria-selected="true" aria-controls="panel-3-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-3-1" role="tab" aria-selected="false" aria-controls="panel-3-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-3-0" role="tabpanel" aria-labelledby="tab-3-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+./gradlew --version
+./gradlew clean build
+git branch -a</code></pre></div></div><div class="tab-panel" id="panel-3-1" role="tabpanel" aria-labelledby="tab-3-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+./gradlew --version
+./gradlew clean build
+git branch -a</code></pre></div></div></div></div><p>Проверь ветку: если в репозитории <code>main</code>, в Jenkins указываем <code>*/main</code>; если <code>master</code> — <code>*/master</code>.</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git remote show origin | sed -n &#x27;s/.*HEAD branch: //p&#x27;
+grep distributionUrl gradle/wrapper/gradle-wrapper.properties</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Dashboard → New Item
+
+┌──────────────────────────────────────────────────────────┐
+│ Item name: [ ivanov-lab1-gradle ]                        │
+│                                                          │
+│ (•) Freestyle project                                    │
+│ ( ) Pipeline                                             │
+│ ( ) Multi-configuration project                          │
+│                                                          │
+│ [ OK ]                                                   │
+└──────────────────────────────────────────────────────────┘</code></pre></div><p>Имя проекта — <strong>с префиксом логина</strong>, например <code>ivanov-lab1-gradle</code>.</p><p>На странице <code>Configure</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">┌─ General ────────────────────────────────────────────────┐
+│ Description: [ Lab 1: Gradle, JUnit, git revert, JaCoCo ]│
+└──────────────────────────────────────────────────────────┘
+
+┌─ Source Code Management ─────────────────────────────────┐
+│ (•) Git                                                  │
+│                                                          │
+│ Repository URL: [ https://github.com/&lt;login&gt;/&lt;repo&gt;.git ]│
+│ Credentials:    [ - none - ▾ ]                           │
+│                  (для приватного репо — выбрать PAT)     │
+│                                                          │
+│ Branches to build                                        │
+│ Branch Specifier (blank for &#x27;any&#x27;): [ */main ]           │
+└──────────────────────────────────────────────────────────┘
+
+┌─ Build Steps ────────────────────────────────────────────┐
+│ Add build step ▾ → Invoke Gradle script                  │
+│                                                          │
+│ Gradle Version:                 [ (Default) ▾ ]          │
+│ [x] Use Gradle Wrapper                                   │
+│ [x] Make gradlew executable                              │
+│ Tasks:                          [ clean build ]          │
+│ [ Advanced... ]                                          │
+└──────────────────────────────────────────────────────────┘
+
+[ Save ]</code></pre></div><p>После сохранения: слева <code>Build Now</code>.</p><p>Ожидаемый результат в <code>Console Output</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">&gt; Task :compileJava
+&gt; Task :test
+&gt; Task :build
+BUILD SUCCESSFUL
+Finished: SUCCESS</code></pre></div><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка <strong>#1</strong> зелёная, <code>Finished: SUCCESS</code>.</li><li>В <code>Console Output</code> есть <code>BUILD SUCCESSFUL</code>.</li><li>В рабочем пространстве появились <code>build/test-results/test/TEST-*.xml</code>.</li><li>Jenkins скачал Gradle через Wrapper, а не использовал случайно установленную версию.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: ветки <code>main</code> и <code>master</code></p><p>В старых версиях Jenkins по умолчанию стоит <code>*/master</code>. Если репозиторий на GitHub использует <code>main</code>, сборка упадёт с сообщением вроде <code>Couldn't find any revision to build. Verify the repository and branch configuration for this job.</code> Проверь ветку командой <code>git branch -a</code> / <code>git remote show origin</code> и укажи <code>*/main</code> или <code>*/master</code> соответственно.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: Java на агенте Jenkins</p><p>Локально <code>./gradlew --version</code> может работать, а Jenkins — падать, если служба Jenkins запущена на другой Java. Ошибки вида <code>Unsupported class file major version</code> или <code>Could not determine java version</code> означают, что Gradle 8.4 запущен на слишком новой Java. Укажи JDK 17 в окружении агента Jenkins.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>Make gradlew executable</code></p><p>На macOS/Alt Linux без права выполнения будет <code>./gradlew: Permission denied</code>. Галочка <code>Make gradlew executable</code> в Jenkins и <code>chmod +x gradlew</code> локально решают проблему.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>имя job, URL job, ветка (<code>main</code>/<code>master</code>), номер успешной сборки #1, фрагмент <code>Console Output</code> с <code>BUILD SUCCESSFUL</code>.</p></div></aside><hr></section><section class="step-card" id="step-1-3"><h2 class="step-title">Шаг 3. Публикация тестов JUnit</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Терминальные команды не нужны — настройка выполняется в Jenkins.</p><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Configure → Post-build Actions
+
+┌─ Add post-build action ▾ → Publish JUnit test result report ─┐
+│                                                              │
+│ Test report XMLs: [ build/test-results/test/*.xml ]          │
+│                                                              │
+│ [ ] Allow empty results                                      │
+│ [ ] Retain long standard output/error                        │
+│ [ Advanced... ]                                              │
+└──────────────────────────────────────────────────────────────┘
+
+[ Save ] → Build Now</code></pre></div><p>Сборка <strong>#2</strong>.</p><p>Проверь:</p><ul class="md-list"><li>На странице сборки появилась ссылка <code>Test Result</code>.</li><li>В <code>Console Output</code> есть <code>Recording test results</code> и нет ошибок парсинга XML.</li><li>В отчёте видны количество тестов, <code>0 failures</code>, <code>0 skipped</code>.</li></ul><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка зелёная.</li><li><code>Test Result</code> открывается, отображает список тестов и тренд.</li><li>Количество тестов совпадает с количеством тестов в проекте.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: почему <code>build/test-results/test/*.xml</code>, а не `</p><p>/*.xml<code>** Gradle пишет JUnit XML именно в </code>build/test-results/test/TEST-*.xml<code>. Широкий шаблон </code><strong>/*.xml<code> (а тем более </code></strong>/*<code>) захватывает посторонние XML и служебные файлы Gradle: отчёт JaCoCo </code>jacocoTestReport.xml<code>, файлы IDE, внутренние файлы сборки. JUnit-парсер пытается читать их как тестовые отчёты и падает — типичный симптом: ошибка чтения </code>checksums.lock<code> или </code>not a valid XML<code> в </code>Console Output`, искажённая статистика или FAILURE сборки. Поэтому путь должен быть точным и относительным от корня workspace.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>Allow empty results</code></p><p>Не включай эту галочку «чтобы сборка стала зелёной». Если XML не найдены, CI должен падать: значит, тесты не запустились или путь неверный. Для гарантированного запуска тестов используй <code>clean build</code> или <code>clean test</code>, а не просто <code>build</code> на прогретом workspace.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>номер сборки #2, скриншот вкладки <code>Test Result</code>, URL вида <code>&lt;JENKINS_URL&gt;/job/&lt;login&gt;-lab1-gradle/2/testReport/</code>, количество тестов и время выполнения.</p></div></aside><hr></section><section class="step-card" id="step-1-4"><h2 class="step-title">Шаг 4. Внесение логической ошибки, падение сборки и <code>git revert</code></h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Сначала найди метод, который уже покрыт тестом:</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-4-0" role="tab" aria-selected="true" aria-controls="panel-4-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-4-1" role="tab" aria-selected="false" aria-controls="panel-4-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-4-0" role="tabpanel" aria-labelledby="tab-4-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+git pull --ff-only
+find src/main/java -name &#x27;*.java&#x27;</code></pre></div></div><div class="tab-panel" id="panel-4-1" role="tabpanel" aria-labelledby="tab-4-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+git pull --ff-only
+find src/main/java -name &#x27;*.java&#x27;</code></pre></div></div></div></div><p>Внеси <strong>логическую</strong> ошибку в <code>src/main/java/...</code>, не ломая компиляцию. Пример:</p><div class="code-block" data-lang="java"><div class="code-head"><span class="code-lang">java</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-java">// Пример: src/main/java/.../Calculator.java
+public int add(int a, int b) {
+    return a - b;   // было: return a + b;
+}</code></pre></div><p>Главное правило: типы, сигнатуры и импорты остаются корректными — компилятор не должен ругаться, но существующий тест должен упасть.</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git diff
+git add src/main/java/...
+git commit -m &quot;Lab1: introduce logic error to verify CI failure&quot;
+git push origin HEAD</code></pre></div><p>В Jenkins: <code>Build Now</code> → сборка <strong>#3</strong>.</p><p>Ожидаемый результат:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">&gt; Task :compileJava
+&gt; Task :test FAILED
+1 test failed
+BUILD FAILED
+Finished: FAILURE</code></pre></div><p>Открой <code>Test Result</code> у сборки #3 и зафиксируй упавший тест и stacktrace.</p><p>Теперь откати изменения <strong>новым коммитом</strong>:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git status
+git revert --no-edit HEAD
+git log --oneline -4
+git push origin HEAD</code></pre></div><p>Если запустить <code>git revert HEAD</code> без <code>--no-edit</code>, откроется редактор для сообщения коммита: сохрани и закрой его (<code>Esc</code>, затем <code>:wq</code> в vim).</p><p>В Jenkins: <code>Build Now</code> → сборка <strong>#4</strong>.</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Build History
+#4  SUCCESS  ← после git revert
+#3  FAILURE  ← логическая ошибка (ожидаемо)
+#2  SUCCESS  ← публикация JUnit
+#1  SUCCESS  ← первая сборка</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><p>Дополнительных настроек нет. Используй уже созданный job <code>ivanov-lab1-gradle</code>.</p><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка <strong>#3</strong> — <code>FAILURE</code> именно на этапе <code>:test</code>, компиляция прошла.</li><li>В <code>Test Result</code> #3 виден упавший тест.</li><li>В <code>git log --oneline -4</code> есть исходный «плохой» коммит и коммит вида <code>Revert "Lab1: introduce logic error..."</code>.</li><li>Сборка <strong>#4</strong> — <code>SUCCESS</code>, тесты снова проходят.</li></ul><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Правильная история Git после отката:
+
+A ── B ── C(логическая ошибка) ── D(Revert &quot;C&quot;)
+                              ↑
+                    история не переписана,
+                    удалённый репозиторий безопасен</code></pre></div><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>git revert</code> vs <code>git reset</code></p><p>Ошибочный коммит уже отправлен в удалённый репозиторий. <code>git revert HEAD</code> создаёт новый коммит, который отменяет изменения, и сохраняет историю — это безопасно для всех, кто уже сделал <code>git pull</code>. <code>git reset --hard HEAD~1</code> переписывает историю и требует <code>git push --force</code>, что недопустимо для общей ветки.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>номер #3 с <code>FAILURE</code>, название упавшего теста, номер #4 с <code>SUCCESS</code>, вывод <code>git log --oneline -4</code>, подтверждающий наличие revert-коммита.</p></div></aside><hr></section><section class="step-card" id="step-1-5"><h2 class="step-title">Шаг 5. Покрытие кода JaCoCo</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Добавь в <code>build.gradle</code> плагин JaCoCo и связку <code>finalizedBy jacocoTestReport</code>:</p><div class="code-block" data-lang="groovy"><div class="code-head"><span class="code-lang">groovy</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-groovy">plugins {
+    id &#x27;java&#x27;
+    id &#x27;jacoco&#x27;
+}
+
+jacoco {
+    toolVersion = &#x27;0.8.11&#x27;
+}
+
+test {
+    useJUnitPlatform()          // только если проект использует JUnit 5!
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    dependsOn test
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+}</code></pre></div><p>Если в проекте <strong>JUnit 4</strong>, строку <code>useJUnitPlatform()</code> не добавляй. Если блок <code>plugins { ... }</code> уже есть — просто добавь <code>id 'jacoco'</code>, не дублируя <code>id 'java'</code>.</p><p>Проверь локально:</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-5-0" role="tab" aria-selected="true" aria-controls="panel-5-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-5-1" role="tab" aria-selected="false" aria-controls="panel-5-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-5-0" role="tabpanel" aria-labelledby="tab-5-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+./gradlew clean test jacocoTestReport
+ls -lh build/jacoco/test.exec
+ls -lh build/reports/jacoco/test/jacocoTestReport.xml</code></pre></div></div><div class="tab-panel" id="panel-5-1" role="tabpanel" aria-labelledby="tab-5-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+./gradlew clean test jacocoTestReport
+ls -lh build/jacoco/test.exec
+ls -lh build/reports/jacoco/test/jacocoTestReport.xml</code></pre></div></div></div></div><p>Зафиксируй изменения:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git add build.gradle
+git commit -m &quot;Lab1: add JaCoCo coverage report generation&quot;
+git push origin HEAD</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Configure → Post-build Actions
+
+┌─ Add post-build action ▾ → Record JaCoCo coverage report ──────┐
+│                                                                │
+│ Path to exec files:         [ build/jacoco/test.exec ]         │
+│ Path to class directories:  [ build/classes/java/main ]        │
+│ Path to source directories: [ src/main/java ]                  │
+│ Inclusion rules:            [ **/*.class ]                     │
+│ Exclusion rules:            [ **/*Test* ]                      │
+│                                                                │
+│ [ ] Change build status according to thresholds?               │
+│     (не включать для лабораторной)                             │
+└────────────────────────────────────────────────────────────────┘
+
+[ Save ] → Build Now</code></pre></div><p>Сборка <strong>#5</strong>.</p><p>После сборки:</p><ol class="md-list"><li>Открой страницу сборки/проекта.</li><li>Слева выбери <code>JaCoCo Coverage Report</code> (в некоторых версиях — <code>Coverage Report</code>).</li><li>Найди класс с непокрытым методом: красные строки/методы — не покрыты, жёлтые — частично покрыты.</li></ol><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка #5 зелёная.</li><li>В <code>Console Output</code> нет ошибок <code>No JaCoCo exec file</code> / <code>JaCoCo report not found</code>.</li><li>Отчёт JaCoCo открывается по ссылке, показывает проценты покрытия по классам и исходникам.</li><li>Ты нашёл конкретный непокрытый метод и записал текущий процент покрытия.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: зачем исключать тесты `</p><p>/*Test*<code>** Покрытие должно измерять **производственный код** в </code>src/main/java<code>, а не тестовые классы. Если тесты попадут в отчёт, они искусственно завысят процент и «спрячут» непокрытую бизнес-логику. Поэтому в </code>Exclusion rules<code> указываем </code>**/*Test*<code>, а </code>Path to class directories<code> ведёт на </code>build/classes/java/main<code>, а не на </code>test`.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: отчёт пустой или 0%</p><p>Проверь три вещи: существует ли <code>build/jacoco/test.exec</code>; совпадает ли <code>Path to exec files</code>; не указывает ли <code>Path to class directories</code> на несуществующую папку. Также помогает <code>clean test</code> вместо <code>test</code>, чтобы задача не была <code>UP-TO-DATE</code>.</p></div></aside><hr><h3 class="subhead">Добавление юнит-теста на непокрытый метод</h3><h4 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h4><p>Открой в отчёте JaCoCo непокрытый метод, например <code>Calculator.divide(...)</code>, и добавь тест в <code>src/test/java/...</code>.</p><p>Пример для JUnit 5:</p><div class="code-block" data-lang="java"><div class="code-head"><span class="code-lang">java</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-java">package org.example;
+
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class CalculatorTest {
+
+    @Test
+    void shouldDivideNumbers() {
+        Calculator calculator = new Calculator();
+        assertEquals(2, calculator.divide(6, 3));
+    }
+}</code></pre></div><p>Для JUnit 4 импорты будут такими:</p><div class="code-block" data-lang="java"><div class="code-head"><span class="code-lang">java</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-java">import org.junit.Test;
+import static org.junit.Assert.assertEquals;</code></pre></div><p>Название класса и пакет подставь по существующим тестам проекта. Обязательно используй <code>assert...</code>, иначе метод может остаться частично покрытым.</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-6-0" role="tab" aria-selected="true" aria-controls="panel-6-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-6-1" role="tab" aria-selected="false" aria-controls="panel-6-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-6-0" role="tabpanel" aria-labelledby="tab-6-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+./gradlew clean test jacocoTestReport
+git add src/test/java/...
+git commit -m &quot;Lab1: add test for uncovered method&quot;
+git push origin HEAD</code></pre></div></div><div class="tab-panel" id="panel-6-1" role="tabpanel" aria-labelledby="tab-6-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;login&gt;-lab1
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+./gradlew clean test jacocoTestReport
+git add src/test/java/...
+git commit -m &quot;Lab1: add test for uncovered method&quot;
+git push origin HEAD</code></pre></div></div></div></div><h4 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h4><p>Снова <code>Build Now</code> в job <code>ivanov-lab1-gradle</code> → сборка <strong>#6</strong>.</p><h4 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h4><ul class="md-list"><li>Сборка #6 зелёная.</li><li>В <code>Test Result</code> количество тестов увеличилось на 1.</li><li>В <code>JaCoCo Coverage Report</code> добавленный метод стал зелёным, общий процент покрытия вырос по сравнению с #5.</li></ul><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>номера сборок #5 и #6, скриншоты отчёта JaCoCo «до» и «после», название класса/метода, который был непокрыт, название нового теста, процент покрытия до/после.</p></div></aside><hr></section><section class="step-card checklist-card" id="checklist-1"><h2 class="step-title">Чек-лист артефактов Модуля 1</h2><ul class="md-list"><li class="check-item"><label><input type="checkbox" data-check="3ced75435b"><span>URL job: <code>&lt;JENKINS_URL&gt;/job/&lt;login&gt;-lab1-gradle/</code></span></label></li><li class="check-item"><label><input type="checkbox" data-check="dab6beadb9"><span>Сборка <strong>#1</strong> — первая успешная сборка, фрагмент <code>Console Output</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="accfc5cb4c"><span>Сборка <strong>#2</strong> — успешная публикация JUnit, ссылка <code>Test Result</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="c8936d212b"><span>Сборка <strong>#3</strong> — ожидаемый <code>FAILURE</code>, имя упавшего теста и stacktrace.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="0c419d75d9"><span>Сборка <strong>#4</strong> — успешная после <code>git revert</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="dd48e69f93"><span>Вывод <code>git log --oneline -4</code> с revert-коммитом.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="1caf9dcfa8"><span>Сборка <strong>#5</strong> — отчёт JaCoCo до добавления теста, процент покрытия.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="06f81468c7"><span>Сборка <strong>#6</strong> — отчёт JaCoCo после добавления теста, процент покрытия.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="89ae91eb40"><span><code>.gitignore</code> и вывод <code>git ls-files</code>, подтверждающий, что Gradle Wrapper в Git.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="fb504a8145"><span>Ссылка на JUnit-отчёт: <code>&lt;JENKINS_URL&gt;/job/&lt;login&gt;-lab1-gradle/2/testReport/</code></span></label></li><li class="check-item"><label><input type="checkbox" data-check="4986ec6eaf"><span>Ссылки/скриншоты JaCoCo-отчёта для #5 и #6.</span></label></li></ul><hr></section></section><section class="module" id="module-2"><h1 class="module-title">МОДУЛЬ 2: Сборка <code>.exe</code> (Launch4j) и публикация Javadoc (Maven)</h1><section class="step-card" id="step-2-1"><h2 class="step-title">Шаг 1. Форк репозитория и разблокировка Gradle Wrapper</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>На GitHub открой репозиторий для <code>.exe</code> и нажми:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Fork → Create fork</code></pre></div><p>Затем клонируй <strong>свой форк</strong>:</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-7-0" role="tab" aria-selected="true" aria-controls="panel-7-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-7-1" role="tab" aria-selected="false" aria-controls="panel-7-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-7-0" role="tabpanel" aria-labelledby="tab-7-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone https://github.com/&lt;login&gt;/&lt;fork-exe-repo&gt;.git
+cd &lt;fork-exe-repo&gt;
+git branch --show-current
+ls -l gradlew
+git check-ignore -v gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties || true
+git ls-files | grep -E &#x27;^(gradlew|gradlew\.bat|gradle/wrapper/)&#x27; || true</code></pre></div></div><div class="tab-panel" id="panel-7-1" role="tabpanel" aria-labelledby="tab-7-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone https://github.com/&lt;login&gt;/&lt;fork-exe-repo&gt;.git
+cd &lt;fork-exe-repo&gt;
+git branch --show-current
+ls -l gradlew
+git check-ignore -v gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties || true
+git ls-files | grep -E &#x27;^(gradlew|gradlew\.bat|gradle/wrapper/)&#x27; || true</code></pre></div></div></div></div><p>В <code>.gitignore</code> найди и удали/закомментируй строки, которые блокируют Wrapper:</p><div class="code-block" data-lang="gitignore"><div class="code-head"><span class="code-lang">.gitignore</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-gitignore"># Удалить или закомментировать:
+# gradlew
+# gradlew.bat
+# gradle/
+# gradle/wrapper/
+# *.jar</code></pre></div><p>Если в проекте есть глобальное <code>*.jar</code>, добавь исключение <strong>после</strong> него:</p><div class="code-block" data-lang="gitignore"><div class="code-head"><span class="code-lang">.gitignore</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-gitignore">*.jar
+!gradle/wrapper/gradle-wrapper.jar</code></pre></div><p>Если игнорируется весь каталог <code>gradle/</code>, недостаточно добавить только <code>!gradle/wrapper/gradle-wrapper.jar</code> — нужно убрать игнорирование родительских каталогов <code>gradle/</code> и <code>gradle/wrapper/</code>.</p><p>Добавь Wrapper в Git и запушь:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">chmod +x gradlew
+git add .gitignore gradlew gradlew.bat gradle/wrapper
+git add -f gradle/wrapper/gradle-wrapper.jar
+git commit -m &quot;Lab2: unignore and track Gradle wrapper&quot;
+git push origin HEAD
+
+git ls-files gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><p>На этом шаге Jenkins не требуется — файлы готовятся в форке на GitHub.</p><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>В форке отслеживаются все 4 файла:</li><ul class="md-list nested"><li><code>gradlew</code></li><li><code>gradlew.bat</code></li><li><code>gradle/wrapper/gradle-wrapper.jar</code></li><li><code>gradle/wrapper/gradle-wrapper.properties</code></li></ul><li><code>git check-ignore</code> не выводит эти файлы.</li><li><code>.gitignore</code> не блокирует <code>gradlew</code>, <code>gradlew.bat</code> и <code>gradle/wrapper/*</code>.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>gradle-wrapper.jar</code> — обязательный бинарник</p><p>Без него Jenkins упадёт с ошибкой <code>Could not find or load main class org.gradle.wrapper.GradleWrapperMain</code>. Не игнорируй <code>*.jar</code> без исключения для <code>gradle-wrapper.jar</code>. Файл <code>gradlew.bat</code> нужен для полноты Wrapper, даже если ты работаешь на macOS или Alt Linux и сам его не запускаешь.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>URL форка, фрагмент <code>.gitignore</code> после исправления, вывод <code>git ls-files</code> с четырьмя файлами Wrapper.</p></div></aside><hr></section><section class="step-card" id="step-2-2"><h2 class="step-title">Шаг 2. Обновление <code>build.gradle</code> под Gradle 8 и подключение Launch4j</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-8-0" role="tab" aria-selected="true" aria-controls="panel-8-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-8-1" role="tab" aria-selected="false" aria-controls="panel-8-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-8-0" role="tabpanel" aria-labelledby="tab-8-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;fork-exe-repo&gt;
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+grep -R &quot;static void main&quot; -n src/main/java
+cat build.gradle
+cat gradle/wrapper/gradle-wrapper.properties</code></pre></div></div><div class="tab-panel" id="panel-8-1" role="tabpanel" aria-labelledby="tab-8-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">cd &lt;fork-exe-repo&gt;
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+grep -R &quot;static void main&quot; -n src/main/java
+cat build.gradle
+cat gradle/wrapper/gradle-wrapper.properties</code></pre></div></div></div></div><p>Найди главный класс — он понадобится для <code>mainClassName</code>.</p><p>Типичные замены старого синтаксиса Gradle:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Старый синтаксис                  → Gradle 8
+
+apply plugin: &#x27;java&#x27;              → plugins { id &#x27;java&#x27; ... }
+compile &#x27;group:artifact:version&#x27;  → implementation &#x27;group:artifact:version&#x27;
+testCompile &#x27;...&#x27;                 → testImplementation &#x27;...&#x27;
+runtime &#x27;...&#x27;                     → runtimeOnly &#x27;...&#x27;
+testRuntime &#x27;...&#x27;                 → testRuntimeOnly &#x27;...&#x27;
+jcenter()                         → mavenCentral()
+mainClassName = &#x27;...&#x27; (корневой)  → application { mainClass = &#x27;...&#x27; }</code></pre></div><p>Шаблон нового <code>build.gradle</code>:</p><div class="code-block" data-lang="groovy"><div class="code-head"><span class="code-lang">groovy</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-groovy">plugins {
+    id &#x27;java&#x27;
+    // id &#x27;application&#x27;   // оставить, если проект реально использует application plugin
+    id &#x27;edu.sc.seis.launch4j&#x27; version &#x27;3.0.6&#x27;
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation &#x27;...&#x27;        // бывшие compile-зависимости
+    testImplementation &#x27;...&#x27;    // бывшие testCompile-зависимости
+}
+
+launch4j {
+    mainClassName = &#x27;&lt;main-class&gt;&#x27;   // FQCN, например org.example.Main
+}</code></pre></div><p>Для лабораторной в блоке <code>launch4j</code> достаточно только <code>mainClassName</code>; остальные параметры плагин берёт по умолчанию.</p><p>Если проект использует <code>application</code> plugin, его настройка в Gradle 8:</p><div class="code-block" data-lang="groovy"><div class="code-head"><span class="code-lang">groovy</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-groovy">application {
+    mainClass = &#x27;&lt;main-class&gt;&#x27;
+}</code></pre></div><p>Проверь версию Gradle в Wrapper:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">grep distributionUrl gradle/wrapper/gradle-wrapper.properties</code></pre></div><p>Должно быть:</p><div class="code-block" data-lang="properties"><div class="code-head"><span class="code-lang">properties</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-properties">distributionUrl=https\://services.gradle.org/distributions/gradle-8.4-bin.zip</code></pre></div><p>Если там старая версия и Wrapper ещё запускается:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">./gradlew wrapper --gradle-version 8.4</code></pre></div><p>Проверь локальную сборку:</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-9-0" role="tab" aria-selected="true" aria-controls="panel-9-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-9-1" role="tab" aria-selected="false" aria-controls="panel-9-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-9-0" role="tabpanel" aria-labelledby="tab-9-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+./gradlew clean build createExe
+ls -lh build/launch4j/
+file build/launch4j/*.exe</code></pre></div></div><div class="tab-panel" id="panel-9-1" role="tabpanel" aria-labelledby="tab-9-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+./gradlew clean build createExe
+ls -lh build/launch4j/
+file build/launch4j/*.exe</code></pre></div></div></div></div><p>Зафиксируй изменения:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git status
+git add .gitignore build.gradle gradle/wrapper/gradle-wrapper.properties
+git commit -m &quot;Lab2: update to Gradle 8 and add Launch4j&quot;
+git push origin HEAD</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><p>На этом шаге Jenkins ещё не используется; job создаётся в следующем шаге.</p><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li><code>./gradlew clean build createExe</code> завершается <code>BUILD SUCCESSFUL</code>.</li><li>В <code>build/launch4j/</code> появился файл <code>*.exe</code>.</li><li><code>file build/launch4j/*.exe</code> показывает PE32/PE32+ executable для MS Windows, например: <code>PE32 executable (GUI) Intel 80386, for MS Windows</code>.</li><li>Нет ошибок вида <code>Could not find method compile()</code> или <code>Main class ... not found</code>.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: старая Java и Gradle 8.4</p><p>Если локальная Java — 23/24, Wrapper может упасть до выполнения задач: <code>Unsupported class file major version</code> / <code>Could not determine java version</code>. Переключись на JDK 17. Если в проекте старый Wrapper, обнови его до Gradle 8.4, но не запускай Gradle 8.4 на слишком новой Java.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>mainClassName</code></p><p>Указывай полное имя класса с пакетом: <code>org.example.Main</code>, а не просто <code>Main</code>. Если указать неверно, <code>createExe</code> или запуск <code>.exe</code> не найдут главный класс. Имя можно проверить командой <code>grep -R "static void main" -n src/main/java</code>.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>итоговый <code>build.gradle</code>, значение <code>mainClassName</code>, вывод <code>./gradlew clean build createExe</code>, вывод <code>ls -lh build/launch4j/</code> и <code>file build/launch4j/*.exe</code>.</p></div></aside><hr></section><section class="step-card" id="step-2-3"><h2 class="step-title">Шаг 3. Jenkins job для сборки <code>.exe</code> и архивирования артефакта</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Команды не нужны — настройка в Jenkins. Убедись, что изменения из шагов 1–2 уже в <code>git push</code>.</p><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Dashboard → New Item
+
+┌──────────────────────────────────────────────────────────┐
+│ Item name: [ ivanov-lab2-exe ]                           │
+│                                                          │
+│ (•) Freestyle project                                    │
+│                                                          │
+│ [ OK ]                                                   │
+└──────────────────────────────────────────────────────────┘</code></pre></div><p>На <code>Configure</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">┌─ Source Code Management ─────────────────────────────────┐
+│ (•) Git                                                  │
+│                                                          │
+│ Repository URL: [ https://github.com/&lt;login&gt;/&lt;fork-exe-repo&gt;.git ]│
+│ Credentials:    [ - none - ▾ ]                           │
+│                                                          │
+│ Branch Specifier (blank for &#x27;any&#x27;): [ */main ]           │
+└──────────────────────────────────────────────────────────┘
+
+┌─ Build Steps ────────────────────────────────────────────┐
+│ Add build step ▾ → Invoke Gradle script                  │
+│                                                          │
+│ Gradle Version:          [ (Default) ▾ ]                 │
+│ [x] Use Gradle Wrapper                                   │
+│ [x] Make gradlew executable                              │
+│ Tasks:                   [ clean build createExe ]       │
+│ [ Advanced... ]                                          │
+└──────────────────────────────────────────────────────────┘
+
+┌─ Post-build Actions ─────────────────────────────────────┐
+│ Add post-build action ▾ → Archive the artifacts          │
+│                                                          │
+│ Files to archive: [ build/launch4j/*.exe ]               │
+│ [x] Archive only if build is successful                  │
+│ [ ] Allow empty archive                                  │
+│ [ Advanced... ]                                          │
+└──────────────────────────────────────────────────────────┘
+
+[ Save ] → Build Now</code></pre></div><p>Сборка <strong>#1</strong>.</p><p>Ожидаемый фрагмент <code>Console Output</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">&gt; Task :createExe
+&gt; Task :build
+BUILD SUCCESSFUL
+Archiving artifacts
+Finished: SUCCESS</code></pre></div><p>На странице сборки появится блок <code>Build Artifacts</code> со ссылкой на <code>.exe</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">&lt;JENKINS_URL&gt;/job/&lt;login&gt;-lab2-exe/1/artifact/build/launch4j/&lt;имя&gt;.exe</code></pre></div><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка зелёная.</li><li>В <code>Build Artifacts</code> есть <code>.exe</code>, файл скачивается и имеет ненулевой размер.</li><li>В <code>Console Output</code> есть <code>Archiving artifacts</code>.</li><li><code>file</code> у скачанного <code>.exe</code> показывает Windows PE-файл.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: артефакт не появился</p><p>Проверь: в <code>Tasks</code> есть <code>createExe</code>; путь в <code>Files to archive</code> — именно <code>build/launch4j/*.exe</code>; сборка дошла до <code>Archiving artifacts</code>. Если был FAILURE до архивации, артефакт не сохранится, потому что включено <code>Archive only if build is successful</code>. Не включай <code>Allow empty archive</code> — пустой архив должен считаться ошибкой.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>номер сборки #1, скриншот <code>Build Artifacts</code>, прямую ссылку на <code>.exe</code>, размер файла и вывод <code>file</code> (если делал локально).</p></div></aside><hr></section><section class="step-card" id="step-2-4"><h2 class="step-title">Шаг 4. Публикация документации Maven на главную страницу проекта</h2><h3 class="phase phase-terminal"><span class="phase-dot" aria-hidden="true"></span><span>Терминал / Код</span></h3><p>Сделай форк второго репозитория на GitHub:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Репозиторий Maven → Fork → Create fork</code></pre></div><p>Клонируй форк:</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-10-0" role="tab" aria-selected="true" aria-controls="panel-10-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-10-1" role="tab" aria-selected="false" aria-controls="panel-10-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-10-0" role="tabpanel" aria-labelledby="tab-10-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone https://github.com/&lt;login&gt;/&lt;fork-maven-repo&gt;.git
+cd &lt;fork-maven-repo&gt;
+git branch --show-current
+grep -n &quot;maven-javadoc-plugin\|outputDirectory\|maven.test.skip&quot; pom.xml || true</code></pre></div></div><div class="tab-panel" id="panel-10-1" role="tabpanel" aria-labelledby="tab-10-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git clone https://github.com/&lt;login&gt;/&lt;fork-maven-repo&gt;.git
+cd &lt;fork-maven-repo&gt;
+git branch --show-current
+grep -n &quot;maven-javadoc-plugin\|outputDirectory\|maven.test.skip&quot; pom.xml || true</code></pre></div></div></div></div><p>Проверь, куда проект генерирует Javadoc. Нужен каталог <code>target/apidocs</code>. Если в <code>pom.xml</code> это уже настроено — пропусти правку. Если нет — добавь в <code>&lt;build&gt;&lt;plugins&gt;...&lt;/plugins&gt;&lt;/build&gt;</code>:</p><div class="code-block" data-lang="xml"><div class="code-head"><span class="code-lang">xml</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-xml">&lt;plugin&gt;
+    &lt;groupId&gt;org.apache.maven.plugins&lt;/groupId&gt;
+    &lt;artifactId&gt;maven-javadoc-plugin&lt;/artifactId&gt;
+    &lt;version&gt;3.6.3&lt;/version&gt;
+    &lt;configuration&gt;
+        &lt;outputDirectory&gt;${project.build.directory}/apidocs&lt;/outputDirectory&gt;
+        &lt;!-- при ошибках doclint на старом коде: --&gt;
+        &lt;doclint&gt;none&lt;/doclint&gt;
+    &lt;/configuration&gt;
+&lt;/plugin&gt;</code></pre></div><p>Проверь локально (в CLI <code>-D</code> нужен, в Jenkins <code>Properties</code> — нет):</p><div class="os-tabs" data-tabs><div class="tab-bar" role="tablist" aria-label="Выбор операционной системы"><button class="tab-btn is-active" id="tab-11-0" role="tab" aria-selected="true" aria-controls="panel-11-0" tabindex="0" data-os="macos">🍏 macOS</button><button class="tab-btn" id="tab-11-1" role="tab" aria-selected="false" aria-controls="panel-11-1" tabindex="-1" data-os="alt">🐧 Alt Linux</button></div><div class="tab-panels"><div class="tab-panel is-active" id="panel-11-0" role="tabpanel" aria-labelledby="tab-11-0" data-os="macos" data-label="🍏 macOS"><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+# если mvn не установлен: brew install maven
+mvn -q clean package javadoc:javadoc -Dmaven.test.skip=true
+ls -la target/apidocs/index.html</code></pre></div></div><div class="tab-panel" id="panel-11-1" role="tabpanel" aria-labelledby="tab-11-1" data-os="alt" data-label="🐧 Alt Linux" hidden><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash"># если mvn не установлен: sudo apt-get install -y maven
+export JAVA_HOME=$(dirname &quot;$(dirname &quot;$(readlink -f &quot;$(command -v javac)&quot;)&quot;)&quot;)
+export PATH=&quot;$JAVA_HOME/bin:$PATH&quot;
+mvn -q clean package javadoc:javadoc -Dmaven.test.skip=true
+ls -la target/apidocs/index.html</code></pre></div></div></div></div><p>Если менял <code>pom.xml</code>:</p><div class="code-block" data-lang="bash"><div class="code-head"><span class="code-lang">bash</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-bash">git add pom.xml
+git commit -m &quot;Lab2: configure Javadoc output to target/apidocs&quot;
+git push origin HEAD</code></pre></div><h3 class="phase phase-jenkins"><span class="phase-dot" aria-hidden="true"></span><span>Интерфейс Jenkins</span></h3><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">Dashboard → New Item
+
+┌──────────────────────────────────────────────────────────┐
+│ Item name: [ ivanov-lab2-javadoc ]                       │
+│                                                          │
+│ (•) Freestyle project                                    │
+│                                                          │
+│ [ OK ]                                                   │
+└──────────────────────────────────────────────────────────┘</code></pre></div><p>На <code>Configure</code>:</p><div class="code-block" data-lang="text"><div class="code-head"><span class="code-lang">text / console</span><button class="copy-btn" type="button" aria-label="Скопировать код">Копировать</button></div><pre><code class="language-text">┌─ Source Code Management ─────────────────────────────────┐
+│ (•) Git                                                  │
+│                                                          │
+│ Repository URL: [ https://github.com/&lt;login&gt;/&lt;fork-maven-repo&gt;.git ]│
+│ Credentials:    [ - none - ▾ ]                           │
+│                                                          │
+│ Branch Specifier (blank for &#x27;any&#x27;): [ */main ]           │
+└──────────────────────────────────────────────────────────┘
+
+┌─ Build Steps ────────────────────────────────────────────┐
+│ Add build step ▾ → Invoke top-level Maven targets        │
+│                                                          │
+│ Maven Version: [ (Default) ▾ ]   (или maven3)            │
+│ Goals:         [ clean package javadoc:javadoc ]         │
+│                                                          │
+│ [ Advanced... ]                                          │
+│ ┌─ Properties ───────────────────────────────────────────┐│
+│ │ maven.test.skip=true                                   ││
+│ │                                                        ││
+│ │ БЕЗ -D! Jenkins сам добавит -D к каждой строке.        ││
+│ └────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────┘
+
+┌─ Post-build Actions ─────────────────────────────────────┐
+│ Add post-build action ▾ → Publish Javadoc                │
+│                                                          │
+│ Directory: [ target/apidocs ]                            │
+│ [ ] Retain Javadoc for each successful build             │
+│ [ Advanced... ]                                          │
+└──────────────────────────────────────────────────────────┘
+
+[ Save ] → Build Now</code></pre></div><p>Сборка <strong>#1</strong>.</p><p>Ожидаемый результат:</p><ul class="md-list"><li><code>Finished: SUCCESS</code>;</li><li>в <code>Console Output</code> Maven завершился <code>BUILD SUCCESS</code>, тесты не запускались;</li><li>на главной странице job появилась ссылка <code>Javadoc</code>;</li><li>ссылка ведёт на <code>&lt;JENKINS_URL&gt;/job/&lt;login&gt;-lab2-javadoc/javadoc/</code>, открывается <code>index.html</code> с документацией.</li></ul><h3 class="phase phase-success"><span class="phase-dot" aria-hidden="true"></span><span>Критерий успеха</span></h3><ul class="md-list"><li>Сборка зелёная.</li><li>В <code>Workspace</code> существует <code>target/apidocs/index.html</code>.</li><li>На главной странице проекта есть пункт <code>Javadoc</code>, открывающий сгенерированную документацию.</li><li>В логе Maven нет запуска тестов (Surefire не выполнялся), потому что установлен <code>maven.test.skip=true</code>.</li></ul><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: почему <code>maven.test.skip=true</code> пишется без <code>-D</code></p><p>Поле <code>Properties</code> в Jenkins — это не командная строка. Jenkins сам преобразует каждую строку <code>key=value</code> в аргумент <code>-Dkey=value</code> для Maven. Если написать <code>-Dmaven.test.skip=true</code>, Maven получит некорректное свойство вида <code>-D-Dmaven.test.skip=true</code>, и тесты не будут пропущены. В терминале, наоборот, пишешь <code>-Dmaven.test.skip=true</code>, потому что там ты сам формируешь аргумент.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>maven.test.skip</code> vs <code>skipTests</code></p><p><code>maven.test.skip=true</code> пропускает <strong>и компиляцию, и запуск</strong> тестов. <code>skipTests=true</code> только не запускает тесты, но всё равно компилирует тестовые классы. В лабораторной требуется именно <code>maven.test.skip=true</code>.</p></div></aside><aside class="callout callout-warning" role="note"><div class="callout-icon" aria-hidden="true">⚠️</div><div class="callout-body"><p class="callout-title">Важно: <code>Publish Javadoc</code> не находит документацию</p><p>Если сборка падает с сообщением, что Javadoc-директория не существует или пуста, проверь фактический путь: <code>find target -maxdepth 3 -type d -name apidocs</code>. Часто <code>mvn javadoc:javadoc</code> без настройки кладёт файлы в <code>target/site/apidocs</code>, а не в <code>target/apidocs</code>. Настрой <code>&lt;outputDirectory&gt;${project.build.directory}/apidocs&lt;/outputDirectory&gt;</code> или укажи фактический путь в поле <code>Directory</code>. Если старые комментарии не проходят <code>doclint</code> на JDK 17 — добавь <code>&lt;doclint&gt;none&lt;/doclint&gt;</code>. Если в задании указаны Goals <code>clean javadoc:javadoc</code>, можно использовать их; <code>maven.test.skip=true</code> оставь в <code>Properties</code> по требованию.</p></div></aside><aside class="callout callout-report" role="note"><div class="callout-icon" aria-hidden="true">📝</div><div class="callout-body"><p class="callout-title">В отчёт:</p><p>URL job, номер сборки #1, Goals (<code>clean package javadoc:javadoc</code>), скриншот <code>Advanced → Properties</code> с <code>maven.test.skip=true</code>, скриншот главной страницы job со ссылкой <code>Javadoc</code>, URL страницы документации.</p></div></aside><hr></section><section class="step-card checklist-card" id="checklist-2"><h2 class="step-title">Чек-лист артефактов Модуля 2</h2><ul class="md-list"><li class="check-item"><label><input type="checkbox" data-check="5f190176f3"><span>URL форка для <code>.exe</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="80668f574e"><span><code>.gitignore</code> и <code>git ls-files</code> — Wrapper разблокирован и отслеживается.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="9b782c8780"><span><code>build.gradle</code> с <code>plugins</code>, <code>mavenCentral()</code>, <code>implementation</code>/<code>testImplementation</code> и <code>edu.sc.seis.launch4j</code> <code>3.0.6</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="8384a0488b"><span>Значение <code>mainClassName</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="ec9932835c"><span>Локальный вывод <code>./gradlew clean build createExe</code> и <code>file build/launch4j/*.exe</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="5445c45fd6"><span>URL job <code>&lt;login&gt;-lab2-exe</code>, номер сборки, ссылка на <code>Build Artifacts</code> / <code>.exe</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="ee6a88adc3"><span>URL форка Maven-репозитория.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="60fbf8e16d"><span>URL job <code>&lt;login&gt;-lab2-javadoc</code>, номер сборки.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="9d915dd509"><span>Goals Maven и строка <code>maven.test.skip=true</code> в <code>Properties</code>.</span></label></li><li class="check-item"><label><input type="checkbox" data-check="a90d9b8220"><span>Ссылка <code>Javadoc</code> на главной странице job и URL сгенерированной документации.</span></label></li></ul><hr></section></section><section class="module cheatsheet" id="cheatsheet"><h1 class="module-title">Мини-шпаргалка для защиты</h1><article class="qa-card"><h3 class="qa-q"><span class="qa-num">1</span><span>Чем <code>git revert</code> отличается от <code>git reset</code>?</span></h3><p class="qa-a"><code>git revert</code> создаёт новый коммит, отменяющий изменения, и сохраняет историю — безопасно для уже отправленной ветки. <code>git reset</code> перемещает указатель ветки и переписывает историю; для удалённого репозитория это требует <code>force push</code> и опасно для других разработчиков.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">2</span><span>Зачем нужен Gradle Wrapper?</span></h3><p class="qa-a">Wrapper фиксирует версию Gradle в <code>gradle/wrapper/gradle-wrapper.properties</code> и позволяет запускать <code>./gradlew</code> без ручной установки Gradle. Jenkins скачивает нужную версию сам, поэтому сборка воспроизводима на любом агенте.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">3</span><span>Как работают отчёты JUnit в Jenkins?</span></h3><p class="qa-a">Gradle пишет результаты тестов в XML-файлы <code>build/test-results/test/TEST-*.xml</code>. Jenkins JUnit-плагин читает их по указанному шаблону, строит отчёт, показывает упавшие тесты и тренд; при падении тестов сборка становится <code>FAILURE</code>, но отчёт всё равно публикуется.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">4</span><span>Зачем исключать тесты из JaCoCo?</span></h3><p class="qa-a">JaCoCo должен измерять покрытие производственного кода, а не тестовых классов. Если тесты попадут в отчёт, покрытие искусственно завышается; поэтому указывают <code>**/*Test*</code> и отдельный каталог классов <code>build/classes/java/main</code>.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">5</span><span>Как работает Launch4j?</span></h3><p class="qa-a">Launch4j не компилирует Java в машинный код, а создаёт Windows-лаунчер <code>.exe</code>, который запускает JVM и передаёт ей JAR приложения с указанным <code>mainClassName</code>. Файл <code>.exe</code> можно собрать на macOS/Linux, но запускать его нужно в Windows-совместимой среде.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">6</span><span>Что делает <code>maven.test.skip=true</code> и почему в Jenkins без <code>-D</code>?</span></h3><p class="qa-a"><code>maven.test.skip=true</code> полностью пропускает компиляцию и запуск тестов (в отличие от <code>skipTests=true</code>, который только не запускает тесты). В поле <code>Properties</code> Jenkins сам добавляет <code>-D</code> к каждой строке <code>key=value</code>, поэтому <code>-D</code> писать не нужно.</p></article><article class="qa-card"><h3 class="qa-q"><span class="qa-num">7</span><span>Зачем <code>finalizedBy jacocoTestReport</code> и почему путь JUnit точный?</span></h3><p class="qa-a"><code>test { finalizedBy jacocoTestReport }</code> гарантирует запуск генерации JaCoCo-отчёта после задачи <code>test</code>, даже если тесты упали. Точный путь <code>build/test-results/test/*.xml</code> нужен, чтобы Jenkins читал только JUnit XML, а не посторонние XML и служебные файлы Gradle (<code>checksums.lock</code> и др.).</p></article></section>
+      <footer class="footer">
+        <div>Jenkins CI Playbook · Часть 1 и Часть 2</div>
+        <div>Готово для GitHub Pages · без внешних зависимостей</div>
+      </footer>
+    </main>
+  </div>
+
+  <button class="back-top" id="backTop" type="button" aria-label="Наверх" title="Наверх">↑</button>
+  <script src="assets/app.js"></script>
+</body>
+</html>
